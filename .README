@@ -1,0 +1,109 @@
+## Running the project
+
+> [!IMPORTANT]
+> **Expo Go will not work** — the app uses native modules (MMKV, FlashList,
+> NetInfo), so it runs as a **dev build**. There's nothing extra to configure:
+> the single command below prebuilds, installs pods, and launches it for you.
+
+### Prerequisites
+- **Node 18+**
+- **iOS:** Xcode + an iOS Simulator  ·  **Android:** Android Studio + an emulator
+
+### Run it — one command
+
+```bash
+npm install
+npm run ios          # builds & launches on the iOS Simulator
+#   — or —
+npm run android      # builds & launches on an Android emulator
+```
+
+That's it. The **first** run compiles the native app (a few minutes); when it
+finishes, the **timeleft** app opens automatically on the simulator with a working UI.
+
+After the first build, JS changes hot-reload — you usually only need Metro:
+
+```bash
+npm start            # then reopen the "timeleft" app on the simulator
+```
+
+### Environment
+The API base URL is read from `EXPO_PUBLIC_API_BASE_URL`. A `.env` file is
+**committed on purpose** so the app runs on clone (see `.env.example`). In a real
+project this would be gitignored and injected via CI/secrets; `src/lib/api/client.ts`
+keeps a hardcoded `??` fallback **only** so the reviewer can clone-and-run.
+
+---
+
+## Testing
+
+```bash
+npm test             # jest
+npm run typecheck    # tsc --noEmit
+```
+
+**What I tested and why.** I prioritized the **pure business logic** that is most
+bug-prone and most valuable to lock down — **search, filtering, and sorting**
+(18 tests across `search.test.ts`, `filters.test.ts`, `sort.test.ts`). These cover:
+
+- **Search** — accent/case-insensitive matching, AND-token semantics, matching
+  across type/zone/city/country.
+- **Filters** — city + status + search + sort composed together, city extraction/dedup.
+- **Sort** — the "Soonest" ordering (upcoming/live first, past last), "Latest",
+  availability, fullness, and input immutability.
+
+These are the functions that decide *what the user actually sees*, are the easiest
+to get subtly wrong, and are fast/deterministic to test.
+
+**With more time** I would add component tests (React Native Testing Library) for
+`EventCard` and the filter sheets, a hook test for `useFilteredEvents` edge cases.
+Also I would have done E2E TESTS on Maestro.
+Would've reviewed everything more attentivly, would try to refactor and cut redundant code.
+There is couple of things I did not have much time to develop UI how I wanted.
+Playaround the app to discover bugs.
+Use “why-did-you-render”.
+Added favorite places screen (places which were liked).
+Will paid attention more to accessebilty.
+would try to make search perfect, maybe used some lib and also suggesstions 
+---
+
+
+
+### State model
+- **Server state → TanStack Query.** One query fetches the list; detail reads from
+  that cache (no separate endpoint). The client is persisted to **MMKV** via
+  `PersistQueryClientProvider`, so the list survives restarts and the app opens
+  instantly with cached data while refetching.
+- **Client/UI state → Zustand** (filters, sort, search, favorites, theme), with the
+  durable bits persisted to MMKV. Search text is intentionally *not* persisted.
+
+### Performance
+- **FlashList** for virtualization (handles 1,000+ events smoothly).
+- Row component (`EventCard`) is `React.memo`; `renderItem` and `keyExtractor` are
+  stable; no inline objects/functions are passed into rows (so memoization holds).
+  Favorite state is read per-row via a Zustand selector, so toggling one heart
+  re-renders only that card.
+- Filtering/sorting/stats are memoized in `useFilteredEvents`; search is debounced
+  (250 ms) with timer cleanup, and the events query forwards its `AbortSignal`.
+
+---
+
+## Key decisions & trade-offs
+
+- **MMKV + dev build over Expo Go.** MMKV is fast and synchronous, which pairs well
+  with a persisted query cache and Zustand. The trade-off is losing Expo Go — the
+  brief said Expo Go was *accepted*, not required, and I flagged this early. If Expo
+  Go were mandatory I'd swap MMKV for `expo-sqlite/kv-store` or AsyncStorage.
+- **TanStack Query + Zustand.** I've choosen this stack as it's more lightweight but if it was not PRD I would have used RTK Query
+- **Manual normalized search instead of a fuzzy library.** A small, testable
+  normalize-and-token-match (NFD + diacritic strip + case-fold) gives full control
+  over ranking and keeps the bundle lean. A library like Fuse would add typo
+  tolerance if the dataset grew.
+- **Design tokens + `StyleSheet`** (no styling library). Full light/dark theming
+  with the same key shape enforced by TypeScript `satisfies`.
+- **Questions or ambiguities you identified in the brief**
+at first it was not clear what kind of design should I've implemented and it has taken the most time.
+No image field in the API
+API did not have pagination
+---
+
